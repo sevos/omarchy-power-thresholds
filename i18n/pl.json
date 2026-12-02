@@ -12,7 +12,7 @@
   "tooltip.invalid": "Reguły progów zasilania są nieprawidłowe",
   "invalid": "Plik reguł jest nieprawidłowy, więc profile pozostają bez zmian. Popraw go poleceniem power-thresholds.",
   "hint": "Zmiana: power-thresholds set <ac|battery> <profil> [--below N]",
-  "profile.power-saver": "Oszczędzanie energii",
-  "profile.balanced": "Zrównoważony",
+  "profile.power-saver": "Oszczędny",
+  "profile.balanced": "Wyważony",
   "profile.performance": "Wydajność"
 }
