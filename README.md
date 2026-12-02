@@ -66,3 +66,7 @@ Omarchy reloads a plugin's widget when its files change, but keeps its service r
 node --test tests/
 omarchy plugin validate ~/.config/omarchy/plugins/sevos.power-thresholds
 ```
+
+## License
+
+MIT
