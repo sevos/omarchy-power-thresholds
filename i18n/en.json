@@ -1,0 +1,18 @@
+{
+  "title": "Power profiles by battery level",
+  "column.battery": "Battery",
+  "column.ac": "Plugged in",
+  "column.onBattery": "On battery",
+  "range": "%1–%2%",
+  "level": "Battery at %1%",
+  "bar.below": "<%1",
+  "tooltip.base": "Battery %1%: base power profiles",
+  "tooltip.below": "Battery %1%: profiles for below %2%",
+  "tooltip.unknown": "Battery level unknown",
+  "tooltip.invalid": "Power threshold rules are invalid",
+  "invalid": "The rules file is invalid, so the profiles are left as they are. Fix it with power-thresholds.",
+  "hint": "Change with: power-thresholds set <ac|battery> <profile> [--below N]",
+  "profile.power-saver": "Power-saver",
+  "profile.balanced": "Balanced",
+  "profile.performance": "Performance"
+}

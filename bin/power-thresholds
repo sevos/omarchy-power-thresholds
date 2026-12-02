@@ -1,0 +1,137 @@
+#!/bin/bash
+
+# Battery-level thresholds for Omarchy power profiles.
+# The sevos.power-thresholds shell plugin applies them; this command only edits
+# the rules file, and the plugin picks the change up from there.
+
+set -euo pipefail
+
+rules_file="${POWER_THRESHOLDS_RULES:-${XDG_CONFIG_HOME:-$HOME/.config}/power-thresholds/rules.json}"
+omarchy_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/powerprofiles"
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  power-thresholds                                     Show the rules and the current band
+  power-thresholds set <ac|battery> <profile> [--below <N>]
+                                                       Set a profile for a source, below N% (1-99) or as the base
+  power-thresholds remove <N>                          Remove the threshold at N%
+
+A threshold applies while the battery is below N%; the lowest matching one wins.
+A threshold without a profile for a source takes it from the next higher one.
+USAGE
+}
+
+fail() {
+  echo "power-thresholds: $*" >&2
+  exit 1
+}
+
+battery_level() {
+  local present percentage
+  present=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device IsPresent 2>/dev/null) || return 0
+  [[ $present == "b true" ]] || return 0
+  percentage=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device Percentage 2>/dev/null) || return 0
+  LC_ALL=C awk -v p="${percentage#* }" 'BEGIN { if (p > 0) printf "%d", int(p + 0.5) }'
+}
+
+saved_profile() {
+  local file="$omarchy_state/$1"
+  if [[ -r $file ]]; then
+    tr -d '[:space:]' <"$file"
+  fi
+}
+
+# Starts from Omarchy's saved profiles, the same way the plugin does
+ensure_rules() {
+  [[ -s $rules_file ]] && return
+  local ac battery
+  ac=$(saved_profile ac)
+  battery=$(saved_profile battery)
+  write_rules "$(jq -n --arg ac "${ac:-performance}" --arg battery "${battery:-balanced}" \
+    '{ base: { ac: $ac, battery: $battery }, below: {} }')"
+}
+
+write_rules() {
+  local tmp
+  mkdir -p "$(dirname "$rules_file")"
+  tmp=$(mktemp "$rules_file.XXXXXX")
+  if ! printf '%s\n' "$1" | jq -e '
+    select((.base | type) == "object" and (.base.ac | type) == "string" and (.base.battery | type) == "string"
+      and (.below | type) == "object" and all(.below[]; type == "object"))
+  ' >"$tmp"; then
+    rm -f "$tmp"
+    fail "refusing to write invalid rules"
+  fi
+  chmod 644 "$tmp"
+  mv "$tmp" "$rules_file"
+}
+
+valid_profile() {
+  local profile
+  while IFS= read -r profile; do
+    [[ $profile == "$1" ]] && return 0
+  done < <(omarchy-powerprofiles-list)
+  return 1
+}
+
+valid_threshold() {
+  [[ $1 =~ ^[1-9][0-9]?$ ]]
+}
+
+show() {
+  ensure_rules
+  jq -r --arg level "$(battery_level)" '
+    def keys_num: (.below // {} | keys | map(tonumber) | sort);
+    def resolve($band; $source):
+      [keys_num[] | select($band == 0 | not) | select(. >= $band) | tostring] as $higher
+      | ([$higher[] as $k | .below[$k][$source] | select(. != null)] | first) // .base[$source];
+    . as $rules
+    | keys_num as $keys
+    | ($level | if . == "" then -1 else tonumber end) as $lvl
+    | (if $lvl < 0 then -1 else ([$keys[] | select($lvl < .)] | first) // 0 end) as $current
+    | ([0] + ($keys | reverse)) as $bands
+    | "  BATTERY    PLUGGED IN    ON BATTERY",
+      ($bands[] as $band
+        | ($keys | index($band)) as $i
+        | (if $band == 0 then ($keys | last // 0) elif $i > 0 then $keys[$i - 1] else 0 end) as $from
+        | (if $band == 0 then 100 else $band - 1 end) as $to
+        | "\(if $band == $current then "*" else " " end) \("\($from)-\($to)%" | . + (" " * (9 - length)))  \($rules | resolve($band; "ac") | . + (" " * (12 - length)))  \($rules | resolve($band; "battery"))"),
+      (if $lvl < 0 then "\nBattery level unknown" else "\nBattery at \($lvl)%" end)
+  ' "$rules_file"
+}
+
+set_profile() {
+  local source=${1:-} profile=${2:-} below=""
+  shift 2 || true
+  if (( $# > 0 )); then
+    [[ $1 == "--below" && $# == 2 ]] || { usage >&2; exit 2; }
+    below=$2
+    valid_threshold "$below" || fail "threshold must be a whole number from 1 to 99: $below"
+  fi
+  [[ $source == "ac" || $source == "battery" ]] || fail "source must be ac or battery: $source"
+  valid_profile "$profile" || fail "power profile is not available: $profile"
+
+  ensure_rules
+  if [[ -n $below ]]; then
+    write_rules "$(jq --arg n "$below" --arg s "$source" --arg p "$profile" '.below[$n][$s] = $p' "$rules_file")"
+  else
+    write_rules "$(jq --arg s "$source" --arg p "$profile" '.base[$s] = $p' "$rules_file")"
+  fi
+}
+
+remove_threshold() {
+  local below=${1:-}
+  valid_threshold "$below" || fail "threshold must be a whole number from 1 to 99: $below"
+  ensure_rules
+  jq -e --arg n "$below" '.below | has($n)' "$rules_file" >/dev/null || fail "no threshold at $below%"
+  write_rules "$(jq --arg n "$below" 'del(.below[$n])' "$rules_file")"
+}
+
+case "${1:-}" in
+  "" | list) show ;;
+  set) shift; (( $# == 2 || $# == 4 )) || { usage >&2; exit 2; }; set_profile "$@"; show ;;
+  remove) shift; (( $# == 1 )) || { usage >&2; exit 2; }; remove_threshold "$1"; show ;;
+  -h | --help | help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

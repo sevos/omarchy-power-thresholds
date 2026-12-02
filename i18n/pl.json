@@ -1,0 +1,18 @@
+{
+  "title": "Profile zasilania według poziomu baterii",
+  "column.battery": "Bateria",
+  "column.ac": "Zasilacz",
+  "column.onBattery": "Na baterii",
+  "range": "%1–%2%",
+  "level": "Bateria: %1%",
+  "bar.below": "<%1",
+  "tooltip.base": "Bateria %1%: podstawowe profile zasilania",
+  "tooltip.below": "Bateria %1%: profile dla poziomu poniżej %2%",
+  "tooltip.unknown": "Nieznany poziom baterii",
+  "tooltip.invalid": "Reguły progów zasilania są nieprawidłowe",
+  "invalid": "Plik reguł jest nieprawidłowy, więc profile pozostają bez zmian. Popraw go poleceniem power-thresholds.",
+  "hint": "Zmiana: power-thresholds set <ac|battery> <profil> [--below N]",
+  "profile.power-saver": "Oszczędzanie energii",
+  "profile.balanced": "Zrównoważony",
+  "profile.performance": "Wydajność"
+}
